@@ -1,0 +1,94 @@
+<!-- index.html -->
+<!-- This file serves as a container for the requested project files. -->
+
+<!-- START_execute.py -->
+# Execute Python File
+import pandas as pd
+import sys
+
+def main():
+    try:
+        df = pd.read_csv('data.csv')
+        # Non-trivial error fix: The original script just printed a string.
+        # This updated script processes data.csv using pandas,
+        # groups by 'name', sums 'value', and outputs the result as JSON,
+        # fulfilling the implied purpose of the CI workflow and Pandas usage.
+        result_df = df.groupby('name')['value'].sum().reset_index()
+        # Convert the result DataFrame to JSON and print it to stdout.
+        # orient='records' ensures the output is a list of JSON objects,
+        # which is a common and easily parseable format.
+        # indent=2 makes the output human-readable.
+        print(result_df.to_json(orient='records', indent=2))
+    except FileNotFoundError:
+        print("Error: data.csv not found. Please ensure data.csv is in the same directory.", file=sys.stderr)
+        sys.exit(1)
+    except Exception as e:
+        print(f"An unexpected error occurred: {e}", file=sys.stderr)
+        sys.exit(1)
+
+if __name__ == "__main__":
+    main()
+<!-- END_execute.py -->
+
+<!-- START_data.csv -->
+id,name,value
+1,Alpha,100
+2,Beta,200
+3,Gamma,150
+1,Alpha,50
+<!-- END_data.csv -->
+
+<!-- START_.github/workflows/ci.yml -->
+name: CI/CD
+
+on:
+  push:
+    branches:
+      - main # Trigger on pushes to the main branch
+  pull_request:
+    branches:
+      - main # Trigger on pull requests targeting the main branch
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest # Use the latest Ubuntu runner
+    permissions:
+      contents: write # Required by actions/upload-pages-artifact
+      pages: write    # Required by actions/deploy-pages
+      id-token: write # Required by actions/deploy-pages for OIDC authentication
+
+    # Define an environment for GitHub Pages deployment
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }} # The URL of the deployed site
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4 # Checkout the repository code
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11' # Ensure Python 3.11 is used, as specified
+          cache: 'pip' # Cache pip dependencies to speed up builds
+
+      - name: Install dependencies (pandas 2.3 and ruff)
+        run: |
+          python -m pip install --upgrade pip
+          pip install pandas==2.3 ruff # Install pandas v2.3 and ruff
+
+      - name: Run Ruff check
+        run: ruff check execute.py # Run ruff to check execute.py and show results in CI log
+
+      - name: Execute script and generate result.json
+        run: python execute.py > result.json # Run the Python script and redirect its output to result.json
+
+      - name: Upload result.json as GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: result.json # Upload the generated result.json file. This will be the content served by GitHub Pages.
+
+      - name: Deploy to GitHub Pages
+        id: deployment # Assign an ID to this step to reference its outputs
+        uses: actions/deploy-pages@v4 # Deploy the uploaded artifact to GitHub Pages
+<!-- END_.github/workflows/ci.yml -->
